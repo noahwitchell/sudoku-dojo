@@ -422,10 +422,11 @@ function sheetView() {
       <div class="pair">${c.L < 4 ? `<button class="btn" data-act="new" data-l="${c.L + 1}">Try ${LV[c.L + 1].name}</button>` : ''}<button class="btn" data-act="home">Home</button></div></div>`;
   } else if (s === 'gamemenu' || s === 'settings') {
     const st = S.settings;
-    const seg = (key, opts) => `<div class="seg">${opts.map(([v, l]) => `<button data-act="set" data-k="${key}" data-v="${v}" aria-pressed="${String(st[key]) === String(v)}">${l}</button>`).join('')}</div>`;
+    const seg = (key, opts) => `<div class="seg">${opts.map(([v, l]) => `<button data-act="set" data-k="${key}" data-v="${v}" aria-pressed="${String(key === 'theme' ? st.theme || 'auto' : st[key]) === String(v)}">${l}</button>`).join('')}</div>`;
     const c = G();
     body = `<div class="head"><h2>${s === 'gamemenu' ? 'Puzzle' : 'Settings'}</h2><button class="x" data-act="close" aria-label="Close">${I.x}</button></div>
       ${s === 'gamemenu' && c && !c.won ? `<div class="col"><div class="pair"><button class="btn" data-act="fillmenu">Fill all notes</button><button class="btn" data-act="clearnotes">Clear all notes</button></div>${U.confirm ? `<div class="confirm"><p>Start this puzzle over? Your numbers and notes will be cleared.</p><div class="pair"><button class="btn sm" data-act="noconfirm">Keep going</button><button class="btn sm ink" data-act="restart">Start over</button></div></div>` : `<button class="btn" data-act="askrestart">Start over</button>`}</div>` : ''}
+      <div class="field"><span class="label">Appearance</span>${seg('theme', [['auto', 'Match phone'], ['light', 'Light'], ['dark', 'Dark']])}</div>
       <div class="field"><span class="label">Entering numbers</span>${seg('input', [['cell', 'Cell first'], ['digit', 'Number first']])}
         <p class="note">${st.input === 'cell' ? 'Tap a cell, then a number. With no cell selected, a number key lights up where that number already is. Long-press a number to add it as a note.' : 'Tap a number to pick it up (it lights up where that number already is), then tap cells to place it.'}</p></div>
       <div class="field"><span class="label">Mistakes</span>${seg('mistakes', [['check', 'Only when I check'], ['live', 'Show right away']])}
@@ -471,7 +472,8 @@ $app.addEventListener('click', e => {
     case 'veil': case 'close': U.sheet = U.sheet === 'lesson' && U.view === 'game' && G() && G().won ? 'win' : null; U.confirm = false; render(); break;
     case 'settings': U.sheet = 'settings'; render(); break;
     case 'gamemenu': U.sheet = 'gamemenu'; U.confirm = false; render(); break;
-    case 'set': { let v = el.dataset.v; if (v === 'true') v = true; else if (v === 'false') v = false; S.settings[el.dataset.k] = v; if (el.dataset.k === 'input') { U.sel = -1; U.focus = 0; } save(); render(); break; }
+    case 'set': { if (el.dataset.k === 'theme') { if (el.dataset.v === 'auto') delete S.settings.theme; else S.settings.theme = el.dataset.v; save(); applyTheme(); render(); break; }
+      let v = el.dataset.v; if (v === 'true') v = true; else if (v === 'false') v = false; S.settings[el.dataset.k] = v; if (el.dataset.k === 'input') { U.sel = -1; U.focus = 0; } save(); render(); break; }
     case 'askrestart': U.confirm = true; render(); break;
     case 'noconfirm': U.confirm = false; render(); break;
     case 'restart': { const c = G(); Object.assign(c, {g: [...c.p].map(x => x === '.' ? 0 : +x), n: new Array(81).fill(0), elims: [], marked: [], undo: [], t: 0, hints: 0}); U.sheet = null; U.confirm = false; U.hint = null; U.sel = -1; save(); render(); break; }
