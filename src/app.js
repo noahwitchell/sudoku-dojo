@@ -152,6 +152,12 @@ function tapCell(i) {
     if (U.pencil && !c.g[i]) toggleNote(i, U.focus); else setDigit(i, U.focus);
     return;
   }
+  // Cell first, but a number was picked from the pad (nothing selected): tapping a cell places that number.
+  // Tapping a given or a different number selects it as usual instead.
+  if (U.focus && U.sel < 0 && !c.won && !given(i) && (!c.g[i] || c.g[i] === U.focus)) {
+    if (U.pencil) { if (!c.g[i]) toggleNote(i, U.focus); } else setDigit(i, U.focus);
+    return;
+  }
   U.sel = i;
   if (c.g[i]) U.focus = c.g[i];
   render();
@@ -341,7 +347,7 @@ function gameView() {
   const board = boardHTML({g: c.g, given, n: i => c.n[i], marks: hm.m, x: hm.x, ghost: hm.g, hl: hm.hl, focus: c.won || U.hint ? 0 : U.focus, sel: U.hint ? -1 : U.sel, interactive: true, spots: S.settings.spots, bad, okCell: U.okCell, cand: liveCands()});
   const filled = c.g.filter(Boolean).length;
   const status = c.won ? `<div class="status"><b>Solved</b> in ${fmt(c.t)}</div>`
-    : `<div class="status">${U.focus ? `<span><b>${U.focus}</b>: ${9 - k[U.focus]} left to place</span>` : `<span>${81 - filled} cells to go</span>`}${S.settings.input === 'digit' ? '<span>· Number first</span>' : ''}</div>`;
+    : `<div class="status">${U.focus ? `<span><b>${U.focus}</b>: ${9 - k[U.focus]} left${U.sel < 0 && k[U.focus] < 9 ? ` · tap a cell to ${U.pencil ? 'note' : 'place'} it` : ' to place'}</span>` : `<span>${81 - filled} cells to go</span>`}${S.settings.input === 'digit' ? '<span>· Number first</span>' : ''}</div>`;
   const lv = LV[c.L];
   return `<header class="sky"><div class="left"><button class="icon" data-act="home" aria-label="Home">${I.back}</button></div><h1>${lv.name}</h1>
     <div class="right">${S.settings.timer ? `<span class="clock" id="clock">${fmt(c.t)}</span>` : ''}<button class="icon" data-act="gamemenu" aria-label="Menu">${I.menu}</button></div></header>
@@ -428,7 +434,7 @@ function sheetView() {
       ${s === 'gamemenu' && c && !c.won ? `<div class="col"><div class="pair"><button class="btn" data-act="fillmenu">Fill all notes</button><button class="btn" data-act="clearnotes">Clear all notes</button></div>${U.confirm ? `<div class="confirm"><p>Start this puzzle over? Your numbers and notes will be cleared.</p><div class="pair"><button class="btn sm" data-act="noconfirm">Keep going</button><button class="btn sm ink" data-act="restart">Start over</button></div></div>` : `<button class="btn" data-act="askrestart">Start over</button>`}</div>` : ''}
       <div class="field"><span class="label">Appearance</span>${seg('theme', [['auto', 'Match phone'], ['light', 'Light'], ['dark', 'Dark']])}</div>
       <div class="field"><span class="label">Entering numbers</span>${seg('input', [['cell', 'Cell first'], ['digit', 'Number first']])}
-        <p class="note">${st.input === 'cell' ? 'Tap a cell, then a number. With no cell selected, a number key lights up where that number already is. Long-press a number to add it as a note.' : 'Tap a number to pick it up (it lights up where that number already is), then tap cells to place it.'}</p></div>
+        <p class="note">${st.input === 'cell' ? 'Tap a cell, then a number. Or tap a number first: it lights up where that number already is, and tapping empty cells places it (tap the number again to put it down). Long-press a number to add it as a note.' : 'Tap a number to pick it up (it lights up where that number already is), then tap cells to place it.'}</p></div>
       <div class="field"><span class="label">Mistakes</span>${seg('mistakes', [['check', 'Only when I check'], ['live', 'Show right away']])}
         <p class="note">Numbers that clash with one in the same row, column or box always show in red.</p></div>
       <div class="field"><span class="label">Notes</span>${seg('autoClean', [['true', 'Auto-remove'], ['false', 'Leave them']])}
