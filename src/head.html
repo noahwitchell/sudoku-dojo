@@ -185,7 +185,9 @@ h1,h2,h3{margin:0;font-weight:400;text-wrap:balance}
 .badge{display:inline-block;font:700 11px/1 var(--sans);letter-spacing:.06em;text-transform:uppercase;border:1.5px solid var(--ink);border-radius:999px;padding:4px 8px;vertical-align:middle}
 .demo{display:flex;flex-direction:column;gap:10px}
 .demo p{min-height:3.9em;font-size:14.5px}
-.toast{position:absolute;left:50%;bottom:calc(150px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--ink);color:var(--paper);font:700 14px var(--sans);padding:9px 16px;border-radius:999px;z-index:9;animation:fade .2s;white-space:nowrap}
+.toast{position:absolute;left:50%;bottom:calc(150px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--ink);color:var(--paper);font:700 14px var(--sans);padding:9px 16px;border-radius:999px;z-index:9;animation:fade .2s;white-space:nowrap;display:flex;align-items:center;gap:12px}
+.tundo{border:0;background:var(--gold);color:var(--on-gold);font:800 13px var(--sans);border-radius:999px;padding:4px 11px;margin:-3px -8px -3px 0}
+.tool.arm .ic{background:var(--gold);border-color:var(--ink);color:var(--on-gold)}
 @media (prefers-reduced-motion: reduce){*{animation:none!important;transition:none!important}}
 @media (max-height:700px){.sky{height:48px}.sky h1{font-size:24px}.game{gap:7px;padding-top:7px}.tool .ic{height:30px}.key{padding:4px 0 3px}.board{--sz:min(100%, calc(100dvh - 300px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px)))}}
 </style>

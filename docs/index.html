@@ -198,7 +198,9 @@ h1,h2,h3{margin:0;font-weight:400;text-wrap:balance}
 .badge{display:inline-block;font:700 11px/1 var(--sans);letter-spacing:.06em;text-transform:uppercase;border:1.5px solid var(--ink);border-radius:999px;padding:4px 8px;vertical-align:middle}
 .demo{display:flex;flex-direction:column;gap:10px}
 .demo p{min-height:3.9em;font-size:14.5px}
-.toast{position:absolute;left:50%;bottom:calc(150px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--ink);color:var(--paper);font:700 14px var(--sans);padding:9px 16px;border-radius:999px;z-index:9;animation:fade .2s;white-space:nowrap}
+.toast{position:absolute;left:50%;bottom:calc(150px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--ink);color:var(--paper);font:700 14px var(--sans);padding:9px 16px;border-radius:999px;z-index:9;animation:fade .2s;white-space:nowrap;display:flex;align-items:center;gap:12px}
+.tundo{border:0;background:var(--gold);color:var(--on-gold);font:800 13px var(--sans);border-radius:999px;padding:4px 11px;margin:-3px -8px -3px 0}
+.tool.arm .ic{background:var(--gold);border-color:var(--ink);color:var(--on-gold)}
 @media (prefers-reduced-motion: reduce){*{animation:none!important;transition:none!important}}
 @media (max-height:700px){.sky{height:48px}.sky h1{font-size:24px}.game{gap:7px;padding-top:7px}.tool .ic{height:30px}.key{padding:4px 0 3px}.board{--sz:min(100%, calc(100dvh - 300px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px)))}}
 </style>
@@ -639,7 +641,7 @@ function load() {
   let s = null;
   try { s = JSON.parse(localStorage.getItem(KEY)); } catch (e) {}
   s = s || {};
-  s.settings = Object.assign({input: 'cell', mistakes: 'check', timer: true, autoClean: true, spots: false}, s.settings);
+  s.settings = Object.assign({input: 'cell', mistakes: 'check', timer: true, autoClean: true, spots: false, fillBtn: true}, s.settings);
   s.stats = s.stats || {};
   for (const l of LV) s.stats[l.key] = Object.assign({solved: 0, time: 0, best: 0, clean: 0}, s.stats[l.key]);
   s.done = s.done || {}; for (const l of LV) s.done[l.key] = s.done[l.key] || [];
@@ -751,7 +753,7 @@ function fillNotes() {
   const cand = liveCands();
   for (const [i, d] of c.elims) cand[i] &= ~bit(d);
   for (let i = 0; i < 81; i++) if (!c.g[i]) c.n[i] = cand[i];
-  U.hint = null; save(); render(); toast('Notes filled in');
+  U.hint = null; U.fillArm = false; save(); render(); toast('Notes filled in', true);
 }
 function check() {
   const c = G(); if (c.won) return;
@@ -891,7 +893,7 @@ function render() {
   else if (U.view === 'learn') $app.innerHTML = learnView();
   else { U.view = 'home'; $app.innerHTML = homeView(); }
   if (U.sheet) $app.insertAdjacentHTML('beforeend', sheetView());
-  if (U.toast) $app.insertAdjacentHTML('beforeend', `<div class="toast">${U.toast}</div>`);
+  if (U.toast) $app.insertAdjacentHTML('beforeend', `<div class="toast">${U.toast}${U.toastUndo ? '<button class="tundo" data-act="toastundo">Undo</button>' : ''}</div>`);
   U.okCell = -1;
 }
 function themeBtn() { return `<button class="icon" data-act="theme" aria-label="Light or dark">${isDark() ? I.sun : I.moon}</button>`; }
@@ -913,7 +915,7 @@ function homeView() {
     <div class="sec"><span class="label">Training</span>
       <button class="dojo" data-act="learn"><div class="belt">${learnedN}<small>/${SD.ORDER.length}</small></div><div><b>The Dojo</b><span>${SD.ORDER.length} techniques, from hidden singles to the Swordfish, each with a real example. ${learnedN ? learnedN + ' studied.' : ''}</span></div></button>
     </div>
-    <p class="ver">build 86e607d</p>
+    <p class="ver">build 647e079</p>
   </div>`;
 }
 
@@ -975,11 +977,11 @@ function gameView() {
   <div class="game">
     <div class="boardwrap">${board}</div>
     <div class="msgs">${U.hint ? hintCard() : status}</div>
-    <div class="tools">
+    <div class="tools" style="grid-template-columns:repeat(${S.settings.fillBtn ? 6 : 5},1fr)">
       <button class="tool" data-act="undo" ${c.undo.length && !c.won ? '' : 'disabled'}><span class="ic">${I.undo}</span>Undo</button>
       <button class="tool" data-act="erase" ${c.won ? 'disabled' : ''}><span class="ic">${I.erase}</span>Erase</button>
       <button class="tool ${U.pencil ? 'on' : ''}" data-act="pencil" aria-pressed="${U.pencil}"><span class="ic">${I.pencil}</span>Notes ${U.pencil ? 'on' : 'off'}</button>
-      <button class="tool" data-act="fill" ${c.won ? 'disabled' : ''}><span class="ic">${I.fill}</span>Fill notes</button>
+      ${S.settings.fillBtn ? `<button class="tool ${U.fillArm ? 'on arm' : ''}" data-act="fill" ${c.won ? 'disabled' : ''}><span class="ic">${I.fill}</span>${U.fillArm ? 'Tap again' : 'Fill notes'}</button>` : ''}
       <button class="tool" data-act="check" ${c.won ? 'disabled' : ''}><span class="ic">${I.check}</span>Check</button>
       <button class="tool ${U.hint ? 'on' : ''}" data-act="hint" ${c.won ? 'disabled' : ''}><span class="ic">${I.bulb}</span>Hint</button>
     </div>
@@ -1052,7 +1054,7 @@ function sheetView() {
     const seg = (key, opts) => `<div class="seg">${opts.map(([v, l]) => `<button data-act="set" data-k="${key}" data-v="${v}" aria-pressed="${String(st[key]) === String(v)}">${l}</button>`).join('')}</div>`;
     const c = G();
     body = `<div class="head"><h2>${s === 'gamemenu' ? 'Puzzle' : 'Settings'}</h2><button class="x" data-act="close" aria-label="Close">${I.x}</button></div>
-      ${s === 'gamemenu' && c && !c.won ? `<div class="col"><button class="btn" data-act="clearnotes">Clear all notes</button>${U.confirm ? `<div class="confirm"><p>Start this puzzle over? Your numbers and notes will be cleared.</p><div class="pair"><button class="btn sm" data-act="noconfirm">Keep going</button><button class="btn sm ink" data-act="restart">Start over</button></div></div>` : `<button class="btn" data-act="askrestart">Start over</button>`}</div>` : ''}
+      ${s === 'gamemenu' && c && !c.won ? `<div class="col"><div class="pair"><button class="btn" data-act="fillmenu">Fill all notes</button><button class="btn" data-act="clearnotes">Clear all notes</button></div>${U.confirm ? `<div class="confirm"><p>Start this puzzle over? Your numbers and notes will be cleared.</p><div class="pair"><button class="btn sm" data-act="noconfirm">Keep going</button><button class="btn sm ink" data-act="restart">Start over</button></div></div>` : `<button class="btn" data-act="askrestart">Start over</button>`}</div>` : ''}
       <div class="field"><span class="label">Entering numbers</span>${seg('input', [['cell', 'Cell first'], ['digit', 'Number first']])}
         <p class="note">${st.input === 'cell' ? 'Tap a cell, then a number. With no cell selected, a number key lights up where that number already is. Long-press a number to add it as a note.' : 'Tap a number to pick it up (it lights up where that number already is), then tap cells to place it.'}</p></div>
       <div class="field"><span class="label">Mistakes</span>${seg('mistakes', [['check', 'Only when I check'], ['live', 'Show right away']])}
@@ -1061,6 +1063,8 @@ function sheetView() {
         <p class="note">Auto-remove clears a number from the notes in its row, column and box when you place it.</p></div>
       <div class="field"><span class="label">Possible spots</span>${seg('spots', [['false', 'Off'], ['true', 'On']])}
         <p class="note">${st.spots ? 'Picking a number also shades every empty cell where it could still go.' : 'Picking a number only highlights where it already is. Finding where it can go is up to you.'}</p></div>
+      <div class="field"><span class="label">Fill notes button</span>${seg('fillBtn', [['true', 'Show'], ['false', 'Hide']])}
+        <p class="note">It takes two taps, and Undo puts your notes back. Hidden, it's still here in the puzzle menu.</p></div>
       <div class="field"><span class="label">Timer</span>${seg('timer', [['true', 'Show'], ['false', 'Hide']])}</div>
       ${s === 'settings' ? `<div class="field"><span class="label">Solved</span><div class="stats" style="grid-template-columns:repeat(5,1fr)">${LV.map(l => `<div class="stat"><b>${S.stats[l.key].solved}</b><span>${l.name}</span></div>`).join('')}</div></div>` : ''}`;
   }
@@ -1068,8 +1072,8 @@ function sheetView() {
 }
 
 // ---------- events ----------
-let toastT = 0;
-function toast(t) { U.toast = t; render(); clearTimeout(toastT); toastT = setTimeout(() => { U.toast = null; render(); }, 1600); }
+let toastT = 0, fillT = 0;
+function toast(t, canUndo) { U.toast = t; U.toastUndo = !!canUndo; render(); clearTimeout(toastT); toastT = setTimeout(() => { U.toast = null; U.toastUndo = false; render(); }, canUndo ? 5000 : 1600); }
 let pressT = 0, longFired = false;
 $app.addEventListener('pointerdown', e => {
   const b = e.target.closest('[data-act="key"]'); if (!b) return;
@@ -1082,6 +1086,7 @@ $app.addEventListener('click', e => {
   const el = e.target.closest('[data-act]');
   if (!el) return;
   const a = el.dataset.act;
+  if (a !== 'fill' && U.fillArm) { U.fillArm = false; clearTimeout(fillT); }
   if (a === 'veil' && e.target.closest('[data-stop]')) return;
   switch (a) {
     case 'theme': toggleTheme(); break;
@@ -1105,7 +1110,9 @@ $app.addEventListener('click', e => {
     case 'undo': undo(); break;
     case 'erase': erase(); break;
     case 'pencil': U.pencil = !U.pencil; render(); break;
-    case 'fill': fillNotes(); break;
+    case 'fill': if (U.fillArm) fillNotes(); else { U.fillArm = true; render(); clearTimeout(fillT); fillT = setTimeout(() => { U.fillArm = false; render(); }, 3000); } break;
+    case 'fillmenu': U.sheet = null; fillNotes(); break;
+    case 'toastundo': clearTimeout(toastT); U.toast = null; U.toastUndo = false; undo(); break;
     case 'check': check(); break;
     case 'hint': startHint(); break;
     case 'hintx': U.hint = null; render(); break;
