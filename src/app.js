@@ -12,7 +12,7 @@ function load() {
   let s = null;
   try { s = JSON.parse(localStorage.getItem(KEY)); } catch (e) {}
   s = s || {};
-  s.settings = Object.assign({input: 'cell', mistakes: 'check', timer: true, autoClean: true}, s.settings);
+  s.settings = Object.assign({input: 'cell', mistakes: 'check', timer: true, autoClean: true, spots: false}, s.settings);
   s.stats = s.stats || {};
   for (const l of LV) s.stats[l.key] = Object.assign({solved: 0, time: 0, best: 0, clean: 0}, s.stats[l.key]);
   s.done = s.done || {}; for (const l of LV) s.done[l.key] = s.done[l.key] || [];
@@ -304,7 +304,7 @@ function boardHTML(o) {
     if (hm) cls += hm;
     else if (i === sel) cls += ' sel';
     else if (focus && v === focus) cls += ' same';
-    else if (focus && !v && fc && (fc[i] & bit(focus)) && (!o.n(i) || (o.n(i) & bit(focus)))) cls += ' can';
+    else if (focus && o.spots && !v && fc && (fc[i] & bit(focus)) && (!o.n(i) || (o.n(i) & bit(focus)))) cls += ' can';
     else if (sel >= 0 && SD.sees(sel, i)) cls += ' peer';
     if (o.bad.has(i)) cls += ' bad';
     if (i === o.okCell) cls += ' ok';
@@ -338,7 +338,7 @@ function gameView() {
   if (S.settings.mistakes === 'live') for (const i of wrongCells()) bad.add(i);
   for (const i of c.marked) bad.add(i);
   const k = counts();
-  const board = boardHTML({g: c.g, given, n: i => c.n[i], marks: hm.m, x: hm.x, ghost: hm.g, hl: hm.hl, focus: c.won || U.hint ? 0 : U.focus, sel: U.hint ? -1 : U.sel, interactive: true, bad, okCell: U.okCell, cand: liveCands()});
+  const board = boardHTML({g: c.g, given, n: i => c.n[i], marks: hm.m, x: hm.x, ghost: hm.g, hl: hm.hl, focus: c.won || U.hint ? 0 : U.focus, sel: U.hint ? -1 : U.sel, interactive: true, spots: S.settings.spots, bad, okCell: U.okCell, cand: liveCands()});
   const filled = c.g.filter(Boolean).length;
   const status = c.won ? `<div class="status"><b>Solved</b> in ${fmt(c.t)}</div>`
     : `<div class="status">${U.focus ? `<span><b>${U.focus}</b>: ${9 - k[U.focus]} left to place</span>` : `<span>${81 - filled} cells to go</span>`}${S.settings.input === 'digit' ? '<span>· Number first</span>' : ''}</div>`;
@@ -427,11 +427,13 @@ function sheetView() {
     body = `<div class="head"><h2>${s === 'gamemenu' ? 'Puzzle' : 'Settings'}</h2><button class="x" data-act="close" aria-label="Close">${I.x}</button></div>
       ${s === 'gamemenu' && c && !c.won ? `<div class="col"><button class="btn" data-act="clearnotes">Clear all notes</button>${U.confirm ? `<div class="confirm"><p>Start this puzzle over? Your numbers and notes will be cleared.</p><div class="pair"><button class="btn sm" data-act="noconfirm">Keep going</button><button class="btn sm ink" data-act="restart">Start over</button></div></div>` : `<button class="btn" data-act="askrestart">Start over</button>`}</div>` : ''}
       <div class="field"><span class="label">Entering numbers</span>${seg('input', [['cell', 'Cell first'], ['digit', 'Number first']])}
-        <p class="note">${st.input === 'cell' ? 'Tap a cell, then a number. With no cell selected, a number key lights up where that number is and where it can still go. Long-press a number to add it as a note.' : 'Tap a number to pick it up (and light up where it fits), then tap cells to place it.'}</p></div>
+        <p class="note">${st.input === 'cell' ? 'Tap a cell, then a number. With no cell selected, a number key lights up where that number already is. Long-press a number to add it as a note.' : 'Tap a number to pick it up (it lights up where that number already is), then tap cells to place it.'}</p></div>
       <div class="field"><span class="label">Mistakes</span>${seg('mistakes', [['check', 'Only when I check'], ['live', 'Show right away']])}
         <p class="note">Numbers that clash with one in the same row, column or box always show in red.</p></div>
       <div class="field"><span class="label">Notes</span>${seg('autoClean', [['true', 'Auto-remove'], ['false', 'Leave them']])}
         <p class="note">Auto-remove clears a number from the notes in its row, column and box when you place it.</p></div>
+      <div class="field"><span class="label">Possible spots</span>${seg('spots', [['false', 'Off'], ['true', 'On']])}
+        <p class="note">${st.spots ? 'Picking a number also shades every empty cell where it could still go.' : 'Picking a number only highlights where it already is. Finding where it can go is up to you.'}</p></div>
       <div class="field"><span class="label">Timer</span>${seg('timer', [['true', 'Show'], ['false', 'Hide']])}</div>
       ${s === 'settings' ? `<div class="field"><span class="label">Solved</span><div class="stats" style="grid-template-columns:repeat(5,1fr)">${LV.map(l => `<div class="stat"><b>${S.stats[l.key].solved}</b><span>${l.name}</span></div>`).join('')}</div></div>` : ''}`;
   }

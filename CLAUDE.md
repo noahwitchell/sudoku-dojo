@@ -1,6 +1,6 @@
 # Sudoku Dojo — notes for Claude
 
-- Owner: Noah. Phone Sudoku built to fix what he dislikes in other apps: difficulty skewed hard, weak hints, confusing notes. Keeps what he likes: per-number filters (count left + where each number can still go). Training "Dojo" like Go Dojo.
+- Owner: Noah. Phone Sudoku built to fix what he dislikes in other apps: difficulty skewed hard, weak hints, confusing notes. Keeps what he likes: per-number filters (count left + where it already is; "Possible spots" shading of where it can go is a setting, OFF by default: he wants to do that detective work himself). Training "Dojo" like Go Dojo.
 - Name is provisional ("Sudoku Dojo now, change later"): rename = NAME/SHORT in `src/build.py` + `src/icon.html` letters (then `zsh src/render_icons.sh`), artifact title follows the built `<title>`.
 - Look = Coffea / Go Dojo / Word Forge house style (flat paper + ink, DM Serif Display, 1.5px ink outlines, pill buttons, dark theme via sun/moon).
 - Files: `src/solver.js` (logic engine, shared by node + browser as window.SD), `src/app.js`, `src/head.html` (CSS), `tools/gen.js` (puzzle bank), `src/build.py` → `app.html` (artifact https://claude.ai/artifact/FBB1DbZx5SddgB4cteeonL — republish that file path or url), `_test.html`, `docs/` (PWA, live at https://noahwitchell.github.io/sudoku-dojo/ — public repo noahwitchell/sudoku-dojo, Pages from main /docs, push = deploy; build.py bumps the sw.js cache).
