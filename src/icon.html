@@ -1,12 +1,17 @@
 <!doctype html><meta charset="utf-8">
 <style>
 @font-face{font-family:"DM Serif Display";src:url(dmserif.woff2) format("woff2");font-display:block}
-html,body{margin:0;width:100vw;height:100vw;background:#ffffff;overflow:hidden}
-/* gold border inset so the phone's rounded-corner mask never clips it; faint 3x3 grid behind the letters */
-.b{position:absolute;inset:7vw;border:5.2vw solid #efb43f;border-radius:17vw;box-sizing:border-box;overflow:hidden}
-.g{position:absolute;inset:0;background:
-  linear-gradient(90deg,transparent calc(33.33% - .4vw),#ece4d4 calc(33.33% - .4vw),#ece4d4 calc(33.33% + .4vw),transparent calc(33.33% + .4vw),transparent calc(66.66% - .4vw),#ece4d4 calc(66.66% - .4vw),#ece4d4 calc(66.66% + .4vw),transparent calc(66.66% + .4vw)),
-  linear-gradient(0deg,transparent calc(33.33% - .4vw),#ece4d4 calc(33.33% - .4vw),#ece4d4 calc(33.33% + .4vw),transparent calc(33.33% + .4vw),transparent calc(66.66% - .4vw),#ece4d4 calc(66.66% - .4vw),#ece4d4 calc(66.66% + .4vw),transparent calc(66.66% + .4vw))}
-.t{position:absolute;inset:0;display:grid;place-items:center;font:44vw/1 "DM Serif Display",Georgia,serif;color:#1f2427;letter-spacing:-.02em;padding-top:4vw}
+html,body{margin:0;width:100vw;height:100vw;background:#f6f1e8;overflow:hidden}
+/* One Sudoku box: a 3x3 grid of ink-outlined cells, some holding numbers, one gold (the cell you're solving).
+   Inset so the phone's rounded-corner mask never clips it. */
+.g{position:absolute;inset:13vw;display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(3,1fr);gap:3.2vw}
+.g i{border:2.6vw solid #1f2427;border-radius:4.5vw;background:#fffdf8;display:grid;place-items:center;
+  font:normal 19vw/1 "DM Serif Display",Georgia,serif;color:#1f2427;padding-top:1.6vw;box-sizing:border-box}
+.g i.gold{background:#efb43f}
+.g i.blue{color:#2f5f86}
 </style>
-<div class="b"><div class="g"></div></div><div class="t">SD</div>
+<div class="g">
+  <i>5</i><i></i><i>3</i>
+  <i></i><i class="gold">7</i><i></i>
+  <i>1</i><i class="blue">8</i><i></i>
+</div>

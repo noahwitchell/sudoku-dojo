@@ -1,5 +1,5 @@
 #!/bin/zsh
-# Renders src/icon.html (white tile, gold border, "SD" in DM Serif Display over a faint 3x3 grid) with headless Chrome at 1024,
+# Renders src/icon.html (white tile, gold border, a 3x3 Sudoku box with numbers, one gold cell) with headless Chrome at 1024,
 # then scales down to the sizes phones need. (Chrome won't lay out a window narrower than ~500px, so small
 # sizes must NOT be rendered directly: they come out as a cropped corner.)
 cd "${0:A:h}/.."
