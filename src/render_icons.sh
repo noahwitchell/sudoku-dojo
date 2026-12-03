@@ -1,5 +1,5 @@
 #!/bin/zsh
-# Renders src/icon.html (white tile, gold border, a 3x3 Sudoku box with numbers, one gold cell) with headless Chrome at 1024,
+# Renders src/icon.html (a centered 3x3 grid of cream and gold tiles, no numbers) with headless Chrome at 1024,
 # then scales down to the sizes phones need. (Chrome won't lay out a window narrower than ~500px, so small
 # sizes must NOT be rendered directly: they come out as a cropped corner.)
 cd "${0:A:h}/.."
@@ -8,7 +8,7 @@ TMP=$(mktemp -d)
 "$CHROME" --headless=new --disable-gpu --hide-scrollbars --force-device-scale-factor=1 --virtual-time-budget=2000 \
   --window-size=1024,1024 --screenshot="$TMP/icon-1024.png" "file://$PWD/src/icon.html" >/dev/null 2>&1
 mkdir -p docs
-python3 - "$TMP/icon-1024.png" <<'PY'
+/usr/bin/python3 - "$TMP/icon-1024.png" <<'PY'
 import sys
 from PIL import Image
 im = Image.open(sys.argv[1]).convert('RGB')

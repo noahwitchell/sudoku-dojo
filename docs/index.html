@@ -703,7 +703,7 @@ function openGame() {
   const c = G();
   SOL = SD.solution(SD.parse(c.p));
   GRADE = SD.solveLogic(SD.parse(c.p));
-  U.view = 'game'; U.sel = -1; U.focus = 0; U.hint = null; U.sheet = null; U.pencil = false;
+  U.view = 'game'; U.sel = -1; U.focus = 0; U.armed = false; U.hint = null; U.sheet = null; U.pencil = false;
   render();
 }
 function snapshot() { const c = G(); c.undo.push({g: c.g.slice(), n: c.n.slice()}); if (c.undo.length > 200) c.undo.shift(); }
@@ -785,11 +785,11 @@ function tapCell(i) {
   }
   // Cell first, but a number was picked from the pad (nothing selected): tapping a cell places that number.
   // Tapping a given or a different number selects it as usual instead.
-  if (U.focus && U.sel < 0 && !c.won && !given(i) && (!c.g[i] || c.g[i] === U.focus)) {
+  if (U.armed && U.focus && U.sel < 0 && !c.won && !given(i) && (!c.g[i] || c.g[i] === U.focus)) {
     if (U.pencil) { if (!c.g[i]) toggleNote(i, U.focus); } else setDigit(i, U.focus);
     return;
   }
-  U.sel = i;
+  U.sel = i; U.armed = false;
   if (c.g[i]) U.focus = c.g[i];
   render();
 }
@@ -799,10 +799,11 @@ function tapKey(d, long) {
   const i = U.sel;
   if (i >= 0 && !given(i) && !(c.g[i] && c.g[i] !== d && (U.pencil || long))) {
     if (U.pencil !== !!long) { if (!c.g[i]) { U.focus = d; toggleNote(i, d); } return; }
-    setDigit(i, d); return;
+    // A placed number lets go of the cell, so the next number key only changes which number you're looking at.
+    U.sel = -1; U.armed = false; setDigit(i, d); return;
   }
   // nothing editable selected: the number key works as a filter
-  U.focus = U.focus === d ? 0 : d; U.sel = -1; render();
+  U.focus = U.focus === d ? 0 : d; U.sel = -1; U.armed = !!U.focus; render();
 }
 
 // ---------- hints ----------
@@ -833,7 +834,7 @@ function hintDo() {
       if (s.place) {
         const [i, d] = s.place; c.g[i] = d; c.n[i] = 0;
         if (S.settings.autoClean) for (const j of SD.PEERS[i]) c.n[j] &= ~bit(d);
-        U.sel = i; U.focus = d; U.okCell = i;
+        U.sel = -1; U.armed = false; U.focus = d; U.okCell = i;
       }
     }
   }
@@ -923,7 +924,7 @@ function homeView() {
     <div class="sec"><span class="label">Training</span>
       <button class="dojo" data-act="learn"><div class="belt">${learnedN}<small>/${SD.ORDER.length}</small></div><div><b>The Dojo</b><span>${SD.ORDER.length} techniques, from hidden singles to the Swordfish, each with a real example. ${learnedN ? learnedN + ' studied.' : ''}</span></div></button>
     </div>
-    <p class="ver">build fa36f76</p>
+    <p class="ver">build 30f8228</p>
   </div>`;
 }
 
@@ -978,7 +979,7 @@ function gameView() {
   const board = boardHTML({g: c.g, given, n: i => c.n[i], marks: hm.m, x: hm.x, ghost: hm.g, hl: hm.hl, focus: c.won || U.hint ? 0 : U.focus, sel: U.hint ? -1 : U.sel, interactive: true, spots: S.settings.spots, bad, okCell: U.okCell, cand: liveCands()});
   const filled = c.g.filter(Boolean).length;
   const status = c.won ? `<div class="status"><b>Solved</b> in ${fmt(c.t)}</div>`
-    : `<div class="status">${U.focus ? `<span><b>${U.focus}</b>: ${9 - k[U.focus]} left${U.sel < 0 && k[U.focus] < 9 ? ` · tap a cell to ${U.pencil ? 'note' : 'place'} it` : ' to place'}</span>` : `<span>${81 - filled} cells to go</span>`}${S.settings.input === 'digit' ? '<span>· Number first</span>' : ''}</div>`;
+    : `<div class="status">${U.focus ? `<span><b>${U.focus}</b>: ${9 - k[U.focus]} left${U.armed && U.sel < 0 && k[U.focus] < 9 ? ` · tap a cell to ${U.pencil ? 'note' : 'place'} it` : ' to place'}</span>` : `<span>${81 - filled} cells to go</span>`}${S.settings.input === 'digit' ? '<span>· Number first</span>' : ''}</div>`;
   const lv = LV[c.L];
   return `<header class="sky"><div class="left"><button class="icon" data-act="home" aria-label="Home">${I.back}</button></div><h1>${lv.name}</h1>
     <div class="right">${S.settings.timer ? `<span class="clock" id="clock">${fmt(c.t)}</span>` : ''}<button class="icon" data-act="gamemenu" aria-label="Menu">${I.menu}</button></div></header>

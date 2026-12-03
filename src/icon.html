@@ -1,17 +1,14 @@
 <!doctype html><meta charset="utf-8">
 <style>
-@font-face{font-family:"DM Serif Display";src:url(dmserif.woff2) format("woff2");font-display:block}
-html,body{margin:0;width:100vw;height:100vw;background:#f6f1e8;overflow:hidden}
-/* One Sudoku box: a 3x3 grid of ink-outlined cells, some holding numbers, one gold (the cell you're solving).
-   Inset so the phone's rounded-corner mask never clips it. */
-.g{position:absolute;inset:13vw;display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(3,1fr);gap:3.2vw}
-.g i{border:2.6vw solid #1f2427;border-radius:4.5vw;background:#fffdf8;display:grid;place-items:center;
-  font:normal 19vw/1 "DM Serif Display",Georgia,serif;color:#1f2427;padding-top:1.6vw;box-sizing:border-box}
+/* Drawn at a fixed 1024px (not vw: headless Chrome's viewport isn't square, which pushed the old icon off-center).
+   One Sudoku box, no numbers: a 3x3 grid of cream tiles, three gold ones placed one per row and column. */
+html,body{margin:0;width:1024px;height:1024px;background:#f6f1e8;overflow:hidden}
+.g{position:absolute;left:192px;top:192px;width:640px;height:640px;display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(3,1fr);gap:36px}
+.g i{border:26px solid #1f2427;border-radius:44px;background:#fffdf8;box-sizing:border-box}
 .g i.gold{background:#efb43f}
-.g i.blue{color:#2f5f86}
 </style>
 <div class="g">
-  <i>5</i><i></i><i>3</i>
-  <i></i><i class="gold">7</i><i></i>
-  <i>1</i><i class="blue">8</i><i></i>
+  <i class="gold"></i><i></i><i></i>
+  <i></i><i></i><i class="gold"></i>
+  <i></i><i class="gold"></i><i></i>
 </div>
