@@ -396,6 +396,136 @@ function lookWhere(s) {
   return 'Look around the highlighted cell.';
 }
 
+// ---------- walkthroughs ----------
+// A step told the way you'd think it through, one idea per frame, each with what to show on the board.
+// g = placed numbers, c = notes (candidates) just before the step.
+// frame: {say, tint:[houses], rays:[houses], gold:[cells], from:[cells], blocked:[cells], same:d,
+//         notes:[cells], notesDigit:d, hl:[digits], strike:[[cell,d]], answer:[cell,d], suppose:[[cell,d]]}
+function walk(s, g, c) {
+  const F = [], fr = o => F.push(o);
+  const cap = x => x[0].toUpperCase() + x.slice(1), HN = houseName, an = x => (x === 8 ? 'an ' : 'a ') + x;
+  const empties = h => HOUSES[h].filter(i => !g[i]);
+  const withD = dd => { const a = []; for (let i = 0; i < 81; i++) if (!g[i] && (c[i] & bit(dd))) a.push(i); return a; };
+  const d = s.digits, h = s.house, H = h != null ? HN(h) : '';
+  const lineOf = (a, b) => ROW(a) === ROW(b) ? ROW(a) : COL(a) === COL(b) ? 9 + COL(a) : 18 + BOX(a);
+  switch (s.t) {
+    case 'fullHouse': {
+      const [t, dd] = s.place, have = HOUSES[h].filter(i => g[i]);
+      fr({say: `Scan for a row, column or box that's nearly full. ${cap(H)} has only one empty cell.`, tint: [h], gold: [t]});
+      fr({say: `Count what's already there: ${listAnd(have.map(i => g[i]).sort())}. The one number from 1 to 9 that's missing is <b>${dd}</b>.`, tint: [h], from: have, gold: [t]});
+      fr({say: `So the empty cell is ${dd}.`, tint: [h], answer: [t, dd]});
+      break;
+    }
+    case 'hiddenSingle': {
+      const [t, dd] = s.place, blocked = [], byNote = [], from = new Set(), rays = new Set();
+      for (const i of empties(h)) if (i !== t) {
+        const j = PEERS[i].find(j => g[j] === dd);
+        if (j != null) { blocked.push(i); from.add(j); rays.add(lineOf(i, j)); } else byNote.push(i);
+      }
+      fr({say: `Pick one number and chase it: <b>${dd}</b>. ${cap(H)} doesn't have ${an(dd)} yet, so one of its empty cells has to be ${dd}. Here's every ${dd} already on the board.`, tint: [h], same: dd});
+      if (blocked.length) fr({say: `Each ${dd} rules out its whole row, column and box. Follow those lines into ${H}: every crossed cell can't be ${dd}, because it already sees ${an(dd)}.`, tint: [h], rays: [...rays], same: dd, from: [...from], blocked});
+      if (byNote.length) fr({say: `${byNote.length === 1 ? 'One more cell was' : byNote.length + ' more cells were'} ruled out by an earlier step: ${dd} was already crossed off ${byNote.length === 1 ? 'it' : 'them'}.`, tint: [h], same: dd, from: [...from], blocked: blocked.concat(byNote)});
+      fr({say: `That leaves just one open cell in ${H}.`, tint: [h], same: dd, blocked: blocked.concat(byNote), gold: [t]});
+      fr({say: `${cap(H)} needs ${an(dd)} somewhere, and this is the only cell it fits. It's <b>${dd}</b>.`, tint: [h], answer: [t, dd]});
+      break;
+    }
+    case 'nakedSingle': {
+      const [t, dd] = s.place, hs = [ROW(t), 9 + COL(t), 18 + BOX(t)];
+      const seen = PEERS[t].filter(j => g[j]), have = [...new Set(seen.map(j => g[j]))].sort();
+      const missing = []; for (let x = 1; x <= 9; x++) if (!have.includes(x)) missing.push(x);
+      fr({say: `This time, look at one cell instead of one number. The gold cell sits in ${HN(hs[0])}, ${HN(hs[1])} and ${HN(hs[2])}.`, tint: hs, gold: [t]});
+      fr({say: `Between them, those three already hold ${listAnd(have)}. The gold cell can't be any of those.`, tint: hs, gold: [t], from: seen});
+      if (missing.length === 1) fr({say: `That's eight different numbers, so only <b>${dd}</b> is left.`, tint: hs, answer: [t, dd]});
+      else {
+        fr({say: `That leaves ${listOr(missing)}. Earlier steps already crossed off ${listOr(missing.filter(x => x !== dd))} here.`, tint: hs, gold: [t], notes: [t]});
+        fr({say: `So only <b>${dd}</b> is left.`, tint: hs, answer: [t, dd]});
+      }
+      break;
+    }
+    case 'pointing': case 'claiming': {
+      const [A, B] = s.houses, dd = d[0], sp = s.cells, P = s.t === 'pointing';
+      const look = HOUSES[A].filter(i => !g[i]), both = [...new Set(look.concat(empties(B)))];
+      fr({say: `Look at ${HN(A)} and ask: where can <b>${dd}</b> go in it? Here are only its ${dd} notes.`, tint: [A], notes: look, notesDigit: dd});
+      fr({say: `Every spot sits inside ${HN(B)}.`, tint: [A, B], notes: look, notesDigit: dd, gold: sp});
+      fr({say: P ? `The box has to put its ${dd} in one of the gold cells. You don't know which yet, but either way it lands in ${HN(B)}. A ${B < 9 ? 'row' : 'column'} only holds one ${dd}.`
+                 : `The ${A < 9 ? 'row' : 'column'} has to put its ${dd} in one of the gold cells. Either way it lands in ${HN(B)}, and a box only holds one ${dd}.`,
+        tint: [A, B], notes: both, notesDigit: dd, gold: sp});
+      fr({say: `So the rest of ${HN(B)} can't be ${dd}. Cross those notes off.`, tint: [B], notes: both, notesDigit: dd, gold: sp, strike: s.elim});
+      break;
+    }
+    case 'nakedPair': case 'nakedTriple': case 'nakedQuad': {
+      const n = s.cells.length, nn = ['', '', 'two', 'three', 'four'][n];
+      fr({say: `Look at ${H} and read the notes in its empty cells.`, tint: [h], notes: empties(h)});
+      fr({say: `These ${nn} gold cells only use <b>${listAnd(d)}</b> between them.`, tint: [h], notes: empties(h), gold: s.cells, hl: d});
+      if (n === 2) {
+        fr({say: `So one is ${d[0]} and the other is ${d[1]}. Maybe like this…`, tint: [h], gold: s.cells, suppose: [[s.cells[0], d[0]], [s.cells[1], d[1]]]});
+        fr({say: `…or like this. You don't need to know which.`, tint: [h], gold: s.cells, suppose: [[s.cells[0], d[1]], [s.cells[1], d[0]]]});
+      } else fr({say: `${cap(nn)} cells, ${nn} numbers. Whatever order they end up in, these cells will use up ${listAnd(d)}.`, tint: [h], notes: empties(h), gold: s.cells, hl: d});
+      fr({say: `Either way, ${listAnd(d)} are spoken for in ${H}. No other cell there can be ${listOr(d)}, so cross them off.`, tint: [h], notes: empties(h), gold: s.cells, hl: d, strike: s.elim});
+      break;
+    }
+    case 'hiddenPair': case 'hiddenTriple': {
+      const n = s.cells.length, nn = ['', '', 'two', 'three'][n];
+      fr({say: `Look at ${H} and ask, for each number, where it can go.`, tint: [h], notes: empties(h)});
+      fr({say: `${cap(listAnd(d))} ${n === 2 ? 'both' : 'all'} fit only in these ${nn} gold cells, nowhere else in ${H}.`, tint: [h], notes: empties(h), gold: s.cells, hl: d});
+      fr({say: `${cap(H)} needs ${listAnd(d.map(x => (x === 8 ? 'an ' : 'a ') + x))}, and they only fit in these ${nn} cells. So the cells will be filled by ${listAnd(d)}. There's no room left for anything else.`, tint: [h], notes: s.cells, gold: s.cells, hl: d});
+      fr({say: `Clear the other notes from the gold cells.`, tint: [h], notes: s.cells, gold: s.cells, hl: d, strike: s.elim});
+      break;
+    }
+    case 'xWing': case 'swordfish': {
+      const n = s.t === 'xWing' ? 2 : 3, dd = d[0], base = s.houses.slice(0, n), cover = s.houses.slice(n), all = withD(dd);
+      const lw = base[0] < 9 ? 'rows' : 'columns', cw = base[0] < 9 ? 'columns' : 'rows';
+      fr({say: `Follow one number around the board: <b>${dd}</b>. Here are only the spots where ${dd} can still go.`, notes: all, notesDigit: dd});
+      fr({say: `In ${listAnd(base.map(HN))}, ${dd} has only ${n === 2 ? 'two spots each' : 'two or three spots each'}.`, tint: base, notes: all, notesDigit: dd, gold: s.cells});
+      fr({say: `And all those spots line up in the same ${n === 2 ? 'two' : 'three'} ${cw}: ${listAnd(cover.map(HN))}.`, tint: base.concat(cover), notes: all, notesDigit: dd, gold: s.cells});
+      if (n === 2) {
+        const [a, b, x, y] = s.cells;
+        fr({say: `Try it one way: if ${HN(base[0])}'s ${dd} is here, ${HN(base[1])} can't use that ${cw.slice(0, -1)}, so its ${dd} goes in the other corner.`, tint: base.concat(cover), gold: s.cells, suppose: [[a, dd], [y, dd]]});
+        fr({say: `Or the other way round. Those are the only two ways it can go.`, tint: base.concat(cover), gold: s.cells, suppose: [[b, dd], [x, dd]]});
+        fr({say: `Either way, ${listAnd(cover.map(HN))} each get their ${dd} from a gold cell. So the rest of those ${cw} can't be ${dd}.`, tint: cover, notes: all, notesDigit: dd, gold: s.cells, strike: s.elim});
+      } else {
+        fr({say: `Three ${lw} need three ${dd}s, and they can only sit in these three ${cw}, one in each. That fills each ${cw.slice(0, -1)}'s one ${dd}.`, tint: base.concat(cover), notes: all, notesDigit: dd, gold: s.cells});
+        fr({say: `So the rest of ${listAnd(cover.map(HN))} can't be ${dd}.`, tint: cover, notes: all, notesDigit: dd, gold: s.cells, strike: s.elim});
+      }
+      break;
+    }
+    case 'skyscraper': case 'kite': {
+      const dd = d[0], all = withD(dd), [h1, h2] = s.houses, [n1, f1, n2, f2] = s.cells, K = s.t === 'kite';
+      fr({say: `Follow one number: <b>${dd}</b>. Here are only the spots where it can go.`, notes: all, notesDigit: dd});
+      fr({say: `${cap(HN(h1))} and ${HN(h2)} each have exactly two spots for ${dd}. So in each one, ${dd} is in one spot or the other, never neither.`, tint: [h1, h2], notes: all, notesDigit: dd, gold: s.cells});
+      fr({say: K ? `One end of each meets in the same box (outlined). They're the near ends. The other two are the far ends.`
+                 : `One end of each lines up in the same ${h1 < 9 ? 'column' : 'row'} (outlined): that's the base. The other two ends are the tops.`,
+        tint: [h1, h2], notes: all, notesDigit: dd, gold: [f1, f2], from: [n1, n2]});
+      fr({say: K ? `Suppose the far end in ${HN(h1)} isn't ${dd}. Then ${HN(h1)}'s ${dd} is at its near end. That box can't take a second ${dd}, so ${HN(h2)} must use its far end.`
+                 : `Suppose the top in ${HN(h1)} isn't ${dd}. Then ${HN(h1)}'s ${dd} sits at its base. The base line can't take a second ${dd}, so ${HN(h2)} must use its top.`,
+        tint: [h1, h2], gold: [f1, f2], from: [n1, n2], suppose: [[n1, dd], [f2, dd]]});
+      fr({say: `So at least one of the two ${K ? 'far ends' : 'tops'} is always ${dd}. Any cell that sees both of them can't be ${dd}. Cross it off.`, notes: all, notesDigit: dd, gold: [f1, f2], from: [n1, n2], strike: s.elim});
+      break;
+    }
+    case 'xyWing': {
+      const [p, w1, w2] = s.cells, z = s.z, [a, b] = DIG[c[p]];
+      const wa = (c[w1] & bit(a)) ? w1 : w2, wb = wa === w1 ? w2 : w1;
+      fr({say: `Look for cells with just two notes. The middle gold cell can only be <b>${a}</b> or <b>${b}</b>.`, notes: [p], gold: [p]});
+      fr({say: `It sees two more two-note cells, its wings: one is ${[a, z].sort().join('/')}, the other ${[b, z].sort().join('/')}. They share ${z}.`, notes: [p, w1, w2], gold: [p, w1, w2], hl: [z]});
+      fr({say: `If the middle is ${a}, the ${[a, z].sort().join('/')} wing can't be ${a} too, so it's ${z}.`, gold: [p, w1, w2], notes: [wb], suppose: [[p, a], [wa, z]]});
+      fr({say: `If the middle is ${b}, the other wing becomes ${z}.`, gold: [p, w1, w2], notes: [wa], suppose: [[p, b], [wb, z]]});
+      fr({say: `One wing is ${z} either way. Any cell that sees both wings can't be ${z}.`, notes: [p, w1, w2], gold: [p, w1, w2], hl: [z], strike: s.elim});
+      break;
+    }
+    case 'xyzWing': {
+      const [p, w1, w2] = s.cells, z = s.z, o = DIG[c[p]].filter(x => x !== z);
+      const wa = (c[w1] & bit(o[0])) ? w1 : w2, wb = wa === w1 ? w2 : w1;
+      fr({say: `The middle gold cell has three notes: ${listOr(DIG[c[p]])}. It sees two wings, ${[o[0], z].sort().join('/')} and ${[o[1], z].sort().join('/')}.`, notes: [p, w1, w2], gold: [p, w1, w2], hl: [z]});
+      fr({say: `If the middle is ${o[0]}, the ${[o[0], z].sort().join('/')} wing can't be ${o[0]}, so it becomes ${z}.`, gold: [p, w1, w2], suppose: [[p, o[0]], [wa, z]]});
+      fr({say: `If it's ${o[1]}, the other wing becomes ${z}.`, gold: [p, w1, w2], suppose: [[p, o[1]], [wb, z]]});
+      fr({say: `And if it's ${z}, the middle itself is ${z}.`, gold: [p, w1, w2], suppose: [[p, z]]});
+      fr({say: `So one of the three gold cells is always ${z}. Any cell that sees all three can't be ${z}.`, notes: [p, w1, w2], gold: [p, w1, w2], hl: [z], strike: s.elim});
+      break;
+    }
+  }
+  return F;
+}
+
 // ---------- puzzle making (node tool and dev use) ----------
 function rng(seed) { let x = seed >>> 0 || 1; return () => { x ^= x << 13; x >>>= 0; x ^= x >> 17; x ^= x << 5; x >>>= 0; return x / 4294967296; }; }
 function fullGrid(rand) {
@@ -411,6 +541,6 @@ function fullGrid(rand) {
 }
 
 const API = {ROW, COL, BOX, HOUSES, PEERS, PEERSET, sees, bit, POP, DIG, ALL, TECH, ORDER, LEVELS, houseName,
-  parse, str, cands, place, apply, nextStep, solveLogic, countSolutions, solution, grade, hint, explain, lookWhere, rng, fullGrid, combos};
+  parse, str, cands, place, apply, nextStep, solveLogic, countSolutions, solution, grade, hint, explain, lookWhere, walk, rng, fullGrid, combos};
 if (typeof module !== 'undefined' && module.exports) module.exports = API; else root.SD = API;
 })(typeof window !== 'undefined' ? window : this);

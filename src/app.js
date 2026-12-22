@@ -177,9 +177,15 @@ function tapKey(d, long) {
 
 // ---------- hints ----------
 // Before any technique: point out wrong numbers, then notes that have lost the right answer.
+// A technique hint starts as a nudge (where to look), then walks through the thinking one frame at a time on the board.
 function startHint() {
   const c = G(); if (c.won) return;
-  if (U.hint) { if (U.hint.level < U.hint.max) { U.hint.level++; render(); } else if (U.hint.kind !== 'none') hintDo(); else { U.hint = null; render(); } return; }
+  const h0 = U.hint;
+  if (h0) {
+    if (h0.kind === 'tech') { if (h0.stage === 'nudge') hintWalk(); else if (h0.frame < h0.frames.length - 1) { h0.frame++; render(); } else hintDo(); return; }
+    if (h0.level < h0.max) { h0.level++; render(); } else if (h0.kind !== 'none') hintDo(); else { U.hint = null; render(); }
+    return;
+  }
   c.hints++; save();
   const w = wrongCells();
   if (w.length) { U.hint = {kind: 'wrong', cells: w, level: 1, max: 2}; render(); return; }
@@ -187,11 +193,18 @@ function startHint() {
   if (lostNote.length) { U.hint = {kind: 'note', cells: lostNote, level: 1, max: 2}; render(); return; }
   const h = SD.hint(Int8Array.from(c.g), c.elims);
   if (!h) { U.hint = {kind: 'none', level: 1, max: 1}; render(); return; }
-  // Show at most an elimination plus the number it unlocks; longer chains are shown one step at a time.
+  // At most an elimination plus the number it unlocks; longer chains are taught one step at a time.
   const steps = h.chain.length <= 2 ? h.chain : [h.chain[0]];
-  U.hint = {kind: 'tech', steps, key: steps[0], level: 1, max: 3};
+  const g = Int8Array.from(c.g), frames = [];
+  steps.forEach((st, n) => {
+    const F = SD.walk(st, g, st.before).map(f => Object.assign({t: st.t, before: st.before}, f));
+    if (n && F.length) F[0] = Object.assign({}, F[0], {say: 'That opens up the next move. ' + F[0].say});
+    frames.push(...F);
+  });
+  U.hint = {kind: 'tech', steps, key: steps[0], stage: 'nudge', frame: 0, frames};
   render();
 }
+function hintWalk() { const h = U.hint; h.stage = 'walk'; h.frame = 0; render(); }
 function hintDo() {
   const c = G(), h = U.hint; if (!h) return;
   snapshot();
@@ -209,59 +222,71 @@ function hintDo() {
   }
   U.hint = null; checkWin(); save(); render();
 }
-// cell highlight classes from the open hint
-function hintMarks() {
-  const h = U.hint, m = {};
-  const add = (i, k) => { m[i] = (m[i] || '') + ' ' + k; };
-  if (!h) return {m, x: {}, g: {}, hl: 0};
-  const x = {}, gh = {};   // x: eliminated notes per cell, gh: ghost candidates shown on pattern cells
-  if (h.kind === 'wrong' || h.kind === 'note') { if (h.level >= 2) for (const i of h.cells) add(i, 'he'); return {m, x, g: gh}; }
-  if (h.kind !== 'tech') return {m, x, g: gh};
-  const k = h.key;
-  const houses = k.houses ? k.houses : k.house != null ? [k.house] : k.place ? [SD.ROW(k.place[0])] : [];
-  if (h.level <= 2) for (const hh of houses.slice(0, h.level === 1 ? 1 : houses.length)) for (const i of SD.HOUSES[hh]) add(i, 'hh');
-  if (h.level === 2 && !houses.length && k.cells) for (const i of k.cells) add(i, 'hh');
-  if (h.level >= 3) {
-    const s0 = h.steps[0];   // only the key step's houses get tinted, so the pattern stays readable
-    for (const hh of (s0.houses || (s0.house != null ? [s0.house] : []))) for (const i of SD.HOUSES[hh]) add(i, 'hh');
-    for (const s of h.steps) {
-      for (const i of s.cells || []) { add(i, 'hp'); if (!G().n[i]) gh[i] = s.before[i]; }
-      for (const i of s.from || []) add(i, 'hf');
-      for (const [i, d] of s.elim || []) { x[i] = (x[i] || 0) | bit(d); }
-      if (s.place) add(s.place[0], 'ht');
-    }
-    var hl = 0; for (const d of (k.t === 'xyWing' || k.t === 'xyzWing' ? [k.z] : k.digits)) hl |= bit(d);
+// board props for the open hint
+function hintBoard() {
+  const h = U.hint, c = G();
+  if (!h) return null;
+  if (h.kind === 'wrong' || h.kind === 'note') {
+    const m = {}; if (h.level >= 2) for (const i of h.cells) m[i] = ' he';
+    return {marks: m};
   }
-  return {m, x, g: gh, hl: hl || 0};
+  if (h.kind !== 'tech') return null;
+  if (h.stage === 'nudge') {
+    const k = h.key, hs = k.houses ? k.houses.slice(0, 1) : k.house != null ? [k.house] : k.place ? [SD.ROW(k.place[0]), 9 + SD.COL(k.place[0]), 18 + SD.BOX(k.place[0])] : [];
+    return frameBoard({tint: hs}, i => c.n[i], k.before, c.g);
+  }
+  const f = h.frames[h.frame];
+  return frameBoard(f, i => c.n[i], f.before, c.g);
 }
 function hintCard() {
   const h = U.hint;
-  const steps = `<div class="steps">${[1, 2, 3].slice(0, h.max).map(n => `<i class="${n <= h.level ? 'on' : ''}"></i>`).join('')}</div>`;
-  let title = 'Hint', body = '', btns = '';
+  const dots = (n, at) => `<div class="steps">${Array.from({length: n}, (_, k) => `<i class="${k <= at ? 'on' : ''}"></i>`).join('')}</div>`;
+  let title = 'Hint', body = '', btns = '', prog = '';
   if (h.kind === 'none') { body = 'I couldn\'t find a step from here. Try checking for mistakes.'; }
   else if (h.kind === 'wrong') {
-    title = 'Something\'s off';
+    title = 'Something\'s off'; prog = dots(2, h.level - 1);
     body = h.level === 1 ? `${h.cells.length === 1 ? 'One of your numbers is' : h.cells.length + ' of your numbers are'} wrong, so the logic from here won't work out.` : 'The wrong numbers are circled in red.';
     btns = h.level === 1 ? `<button class="btn sm ink" data-act="hint">Show me</button>` : `<button class="btn sm ink" data-act="hintdo">Remove ${h.cells.length === 1 ? 'it' : 'them'}</button>`;
   } else if (h.kind === 'note') {
-    title = 'Check your notes';
+    title = 'Check your notes'; prog = dots(2, h.level - 1);
     body = h.level === 1 ? `${h.cells.length === 1 ? 'A cell is' : h.cells.length + ' cells are'} missing the right number in its notes, which can lead you the wrong way.` : 'The cells are circled in red.';
     btns = h.level === 1 ? `<button class="btn sm ink" data-act="hint">Show me</button>` : `<button class="btn sm ink" data-act="hintdo">Fix the notes</button>`;
+  } else if (h.stage === 'nudge') {
+    const k = h.key;
+    title = 'Where to look';
+    body = `${SD.lookWhere(k)} There's a move hiding in the shaded area. Take another look, or let me walk you through how to find it.`;
+    btns = `<button class="btn sm ink" data-act="hintwalk">Walk me through it</button>`;
   } else {
-    const k = h.key, T = SD.TECH[k.t];
+    const f = h.frames[h.frame], T = SD.TECH[f.t], last = h.frame === h.frames.length - 1;
     const placeStep = h.steps.find(s => s.place);
-    if (h.level === 1) { title = 'Where to look'; body = SD.lookWhere(k); }
-    else if (h.level === 2) { title = 'What to look for'; body = `Look for a <b>${T.name}</b>. ${T.short}`; }
-    else {
-      title = T.name;
-      body = h.steps.map((s, n) => { const t = SD.explain(s); return n ? '<br><br>Now ' + t[0].toLowerCase() + t.slice(1) : t; }).join('');
-      if (!placeStep) body += ' That doesn\'t place a number yet, but it opens up the next step.';
-    }
-    const more = h.level < 3 ? `<button class="btn sm ink" data-act="hint">Next clue</button>` : `<button class="btn sm gold" data-act="hintdo">${placeStep ? 'Place it' : 'Remove the notes'}</button>`;
-    btns = more + (h.level >= 2 ? `<button class="link" data-act="lesson" data-t="${k.t}">What's a ${T.name}?</button>` : '');
+    title = T.name; prog = `<span class="count">${h.frame + 1} of ${h.frames.length}</span>`;
+    body = f.say + (last && !placeStep ? ' That doesn\'t place a number yet, but it opens up the next move.' : '');
+    btns = (h.frame ? `<button class="btn sm" data-act="hintback">Back</button>` : '')
+      + (last ? `<button class="btn sm gold" data-act="hintdo">${placeStep ? 'Place it' : 'Cross them off'}</button>` : `<button class="btn sm ink" data-act="hint">Next</button>`)
+      + `<button class="link" data-act="lesson" data-t="${f.t}">About ${T.name}</button>`;
   }
-  return `<div class="hintcard"><div class="top"><span class="label">${title}</span>${h.max > 1 ? steps : ''}<button class="x" data-act="hintx" aria-label="Close">${I.x}</button></div>
+  return `<div class="hintcard"><div class="top"><span class="label">${title}</span>${prog}<button class="x" data-act="hintx" aria-label="Close">${I.x}</button></div>
     <p>${body}</p>${btns ? `<div class="row" style="align-items:center">${btns}</div>` : ''}</div>`;
+}
+
+// ---------- walkthrough frames on a board ----------
+// Turns a walkthrough frame into boardHTML props. own(i) = the player's notes (none in lessons); cand = notes before the step.
+function frameBoard(f, own, cand, g) {
+  const marks = {}, x = {}, ghost = {}, answer = {}, suppose = {}, hide = new Set();
+  const add = (i, k) => { marks[i] = (marks[i] || '') + ' ' + k; };
+  for (const h of f.rays || []) for (const i of SD.HOUSES[h]) add(i, 'hr');
+  for (const h of f.tint || []) for (const i of SD.HOUSES[h]) add(i, 'hh');
+  if (f.same) for (let i = 0; i < 81; i++) if (g[i] === f.same) add(i, 'same');
+  for (const i of f.from || []) add(i, 'hf');
+  for (const i of f.blocked || []) add(i, 'hb');
+  for (const i of f.gold || []) add(i, 'hp');
+  const mask = f.notesDigit ? bit(f.notesDigit) : 511;
+  for (const i of f.notes || []) { ghost[i] = cand[i] & mask; hide.add(i); }
+  for (const [i, d] of f.strike || []) x[i] = (x[i] || 0) | bit(d);
+  if (f.answer) { add(f.answer[0], 'ht'); answer[f.answer[0]] = f.answer[1]; hide.add(f.answer[0]); }
+  for (const [i, d] of f.suppose || []) { add(i, 'hs'); suppose[i] = d; hide.add(i); }
+  let hl = 0; for (const d of (f.hl || []).concat(f.notesDigit ? [f.notesDigit] : [])) hl |= bit(d);
+  return {marks, x, ghost, answer, suppose, hl, n: i => (f.notesDigit || hide.has(i)) ? 0 : own(i)};
 }
 
 // ---------- rendering ----------
@@ -291,7 +316,7 @@ function homeView() {
         <div class="tx"><b>${l.name}</b><span>${l.blurb}</span></div><em>${S.stats[l.key].solved ? S.stats[l.key].solved + ' solved' : ''}</em></button>`).join('')}
     </div>
     <div class="sec"><span class="label">Training</span>
-      <button class="dojo" data-act="learn"><div class="belt">${learnedN}<small>/${SD.ORDER.length}</small></div><div><b>The Dojo</b><span>${SD.ORDER.length} techniques, from hidden singles to the Swordfish, each with a real example. ${learnedN ? learnedN + ' studied.' : ''}</span></div></button>
+      <button class="dojo" data-act="learn"><div class="belt">${learnedN}<small>/${SD.ORDER.length}</small></div><div><b>The Dojo</b><span>${SD.ORDER.length} techniques, from hidden singles to the Swordfish. Watch each one worked through, then try it yourself. ${learnedN ? learnedN + ' practiced.' : ''}</span></div></button>
     </div>
     <p class="ver">build __BUILD__</p>
   </div>`;
@@ -332,20 +357,21 @@ function boardHTML(o) {
         inner += '</span>';
       }
       if (o.answer && o.answer[i]) inner += `<span class="ans">${o.answer[i]}</span>`;
+      else if (o.suppose && o.suppose[i]) inner += `<span class="ans sp">${o.suppose[i]}</span>`;
     }
-    h += o.interactive ? `<button class="${cls}" data-act="cell" data-i="${i}">${inner}</button>` : `<div class="${cls}">${inner}</div>`;
+    h += o.interactive ? `<button class="${cls}" data-act="${o.act || 'cell'}" data-i="${i}">${inner}</button>` : `<div class="${cls}">${inner}</div>`;
   }
   return `<div class="board">${h}</div>`;
 }
 
 function gameView() {
   const c = G();
-  const hm = hintMarks();
+  const hb = hintBoard() || {};
   const bad = clashes();
   if (S.settings.mistakes === 'live') for (const i of wrongCells()) bad.add(i);
   for (const i of c.marked) bad.add(i);
   const k = counts();
-  const board = boardHTML({g: c.g, given, n: i => c.n[i], marks: hm.m, x: hm.x, ghost: hm.g, hl: hm.hl, focus: c.won || U.hint ? 0 : U.focus, sel: U.hint ? -1 : U.sel, interactive: true, spots: S.settings.spots, bad, okCell: U.okCell, cand: liveCands()});
+  const board = boardHTML({g: c.g, given, n: hb.n || (i => c.n[i]), marks: hb.marks || {}, x: hb.x, ghost: hb.ghost, hl: hb.hl, answer: hb.answer, suppose: hb.suppose, focus: c.won || U.hint ? 0 : U.focus, sel: U.hint ? -1 : U.sel, interactive: true, spots: S.settings.spots, bad, okCell: U.okCell, cand: liveCands()});
   const filled = c.g.filter(Boolean).length;
   const status = c.won ? `<div class="status"><b>Solved</b> in ${fmt(c.t)}</div>`
     : `<div class="status">${U.focus ? `<span><b>${U.focus}</b>: ${9 - k[U.focus]} left${U.armed && U.sel < 0 && k[U.focus] < 9 ? ` · tap a cell to ${U.pencil ? 'note' : 'place'} it` : ' to place'}</span>` : `<span>${81 - filled} cells to go</span>`}${S.settings.input === 'digit' ? '<span>· Number first</span>' : ''}</div>`;
@@ -379,38 +405,94 @@ function learnView() {
     </div>`).join('')}
   </div>`;
 }
+// A lesson: the idea in words, a walkthrough on a real position (Back/Next), then "Your turn" on another one.
+function exampleState(e) {
+  const g = SD.parse(e.g), c = new Uint16Array(81);
+  for (let i = 0; i < 81; i++) c[i] = parseInt(e.c.substr(i * 2, 2), 32);
+  const step = SD.nextStep({g: Int8Array.from(g), c: Uint16Array.from(c)});
+  return {g, c, step};
+}
+// Is tapping cell i a right answer for this practice position? Any correct find of the same kind counts.
+function practiceOK(x, i) {
+  const s = x.step, t = s.t;
+  if (s.place) {
+    const d = s.place[1];
+    if (i === s.place[0]) return true;
+    if (x.g[i] || !(x.c[i] & bit(d))) return false;
+    if (t === 'nakedSingle') return SD.POP[x.c[i]] === 1;
+    if (t === 'fullHouse') return [SD.ROW(i), 9 + SD.COL(i), 18 + SD.BOX(i)].some(h => SD.HOUSES[h].filter(j => !x.g[j]).length === 1);
+    return [SD.ROW(i), 9 + SD.COL(i), 18 + SD.BOX(i)].some(h => SD.HOUSES[h].filter(j => x.c[j] & bit(d)).length === 1);
+  }
+  return s.elim.some(([j]) => j === i);
+}
+function practiceAnswer(x, i) {
+  const s = x.step;
+  if (i === s.place[0]) return s.place[1];
+  if (s.t === 'nakedSingle') return SD.DIG[x.c[i]][0];
+  if (s.t === 'fullHouse') for (const h of [SD.ROW(i), 9 + SD.COL(i), 18 + SD.BOX(i)]) if (SD.HOUSES[h].filter(j => !x.g[j]).length === 1) { let m = 511; for (const j of SD.HOUSES[h]) if (x.g[j]) m &= ~bit(x.g[j]); return SD.DIG[m][0]; }
+  return s.place[1];
+}
+const techA = t => { const n = SD.TECH[t].name; if (t === 'pointing') return 'pointing'; const nn = /^[X0-9]/.test(n) ? n : n[0].toLowerCase() + n.slice(1); return (/^[XAEIOU]/.test(n) ? 'an ' : 'a ') + nn; };
+function practicePrompt(x) {
+  const s = x.step, d = s.digits;
+  switch (s.t) {
+    case 'fullHouse': return 'Find a row, column or box with one empty cell left, and tap that cell.';
+    case 'hiddenSingle': return `Find a cell where <b>${s.place[1]}</b> is the only option for its row, column or box. Tap it.`;
+    case 'nakedSingle': return 'Find a cell that can only be one number. Tap it.';
+    default: {
+      const nums = [...new Set(s.elim.map(([, k]) => k))].sort();
+      return `Find a cell where ${listOr(nums.map(n => '<b>' + n + '</b>'))} can be crossed off using ${techA(s.t)}. Tap it.`;
+    }
+  }
+}
+const listOr = a => a.length < 2 ? String(a[0]) : a.slice(0, -1).join(', ') + ' or ' + a[a.length - 1];
 function lessonSheet() {
   const t = U.lesson, T = SD.TECH[t];
-  const ex = (DATA.examples[t] || []);
-  const D = U.demo || (U.demo = {k: 0, stage: 0});
+  const ex = DATA.examples[t] || [];
+  const D = U.demo || (U.demo = {k: 0, mode: 'watch', frame: 0, tk: ex.length > 1 ? 1 : 0, miss: 0, done: false});
+  const tierName = ['Gentle', 'Easy', 'Medium', 'Hard', 'Expert'][T.tier];
   let demo = '';
   if (ex.length) {
-    const e = ex[D.k % ex.length];
-    const g = SD.parse(e.g), cnd = new Uint16Array(81);
-    for (let i = 0; i < 81; i++) cnd[i] = parseInt(e.c.substr(i * 2, 2), 32);
-    const st = {g: Int8Array.from(g), c: Uint16Array.from(cnd)};
-    const s = SD.nextStep(st);
-    const showNotes = T.tier >= 2;
-    const marks = {}, x = {}, answer = {};
-    const add = (i, k) => { marks[i] = (marks[i] || '') + ' ' + k; };
-    if (s && D.stage >= 1) for (const hh of (s.houses || (s.house != null ? [s.house] : []))) for (const i of SD.HOUSES[hh]) add(i, 'hh');
-    if (s && D.stage >= 2) {
-      for (const i of s.cells || []) add(i, 'hp');
-      for (const i of s.from || []) add(i, 'hf');
-      for (const [i, d] of s.elim || []) x[i] = (x[i] || 0) | bit(d);
-      if (s.place) { add(s.place[0], 'ht'); answer[s.place[0]] = s.place[1]; }
+    const showAll = T.tier >= 2;
+    if (D.mode === 'watch') {
+      const x = exampleState(ex[D.k % ex.length]);
+      const F = SD.walk(x.step, x.g, x.c), f = F[Math.min(D.frame, F.length - 1)], last = D.frame >= F.length - 1;
+      const fb = frameBoard(f, () => 0, x.c, x.g);
+      const board = boardHTML(Object.assign({g: x.g, given: () => true, focus: 0, sel: -1, interactive: false, bad: new Set(), cand: null}, fb));
+      demo = `<div class="demo"><div class="dh"><h3>Watch it</h3><span class="count">${Math.min(D.frame, F.length - 1) + 1} of ${F.length}</span></div>
+        <div class="mini">${board}</div><p class="say">${f.say}</p>
+        <div class="pair">${D.frame ? `<button class="btn" data-act="lback">Back</button>` : ''}${last
+          ? `<button class="btn" data-act="lanother">Another example</button><button class="btn ink" data-act="ltry">Your turn</button>`
+          : `<button class="btn ink" data-act="lnext">Next</button>`}</div></div>`;
+    } else {
+      const x = exampleState(ex[D.tk % ex.length]);
+      const own = i => showAll ? x.c[i] : 0;
+      let marks = {}, answer = {}, x2 = {}, say;
+      if (D.done) {
+        const s = x.step;
+        marks[D.hit] = ' ht';
+        if (s.place) answer[D.hit] = practiceAnswer(x, D.hit);
+        else for (const [i, d] of s.elim) if (i === D.hit) x2[i] = (x2[i] || 0) | bit(d);
+        say = `<b>That's it.</b> ${s.place ? 'Nicely found.' : 'That note can go.'} Want to see the full reasoning, or try another?`;
+      } else {
+        if (D.miss >= 1) { const k = x.step, hs = k.houses ? k.houses.slice(0, 1) : k.house != null ? [k.house] : k.place ? [SD.ROW(k.place[0])] : []; for (const h of hs) for (const i of SD.HOUSES[h]) marks[i] = ' hh'; }
+        if (D.wrong != null) marks[D.wrong] = (marks[D.wrong] || '') + ' he';
+        say = practicePrompt(x) + (D.miss === 1 ? ' <span class="soft">Not that one. Look in the shaded area.</span>' : D.miss >= 2 ? ' <span class="soft">Still not it. Want me to show you?</span>' : '');
+      }
+      const board = boardHTML({g: x.g, given: () => true, n: own, marks, x: x2, answer, focus: 0, sel: -1, interactive: !D.done, act: 'pcell', bad: new Set(), cand: null});
+      demo = `<div class="demo"><div class="dh"><h3>Your turn</h3></div><div class="mini">${board}</div><p class="say">${say}</p>
+        <div class="pair">${D.done ? `<button class="btn" data-act="lwhy">Show me why</button><button class="btn ink" data-act="ltrymore">Try another</button>`
+          : D.miss >= 2 ? `<button class="btn ink" data-act="lwhy">Show me</button>` : `<button class="btn" data-act="lwhy">Show me</button>`}</div></div>`;
     }
-    let hl = 0; if (s && D.stage >= 2) for (const d of (s.z ? [s.z] : s.digits)) hl |= bit(d);
-    const board = boardHTML({g, given: () => true, n: i => showNotes ? cnd[i] : 0, marks, x, ghost: null, hl, focus: 0, sel: -1, interactive: false, bad: new Set(), answer, cand: null});
-    const caption = !s ? '' : D.stage === 0 ? 'A real position from one of the puzzles. Can you spot it?' : D.stage === 1 ? SD.lookWhere(s) : SD.explain(s);
-    demo = `<div class="demo"><h3>Try it</h3><div class="mini">${board}</div><p>${caption}</p>
-      <div class="pair">${D.stage < 2 ? `<button class="btn ink" data-act="demo">${D.stage ? 'Show me' : 'Give me a clue'}</button>` : `<button class="btn" data-act="demore">${ex.length > 1 ? 'Another example' : 'Again'}</button>`}</div></div>`;
   }
-  const tierName = ['Gentle', 'Easy', 'Medium', 'Hard', 'Expert'][T.tier];
   return `<div class="head"><h2>${T.name}</h2><button class="x" data-act="close" aria-label="Close">${I.x}</button></div>
-    <div class="lesson col" style="gap:14px"><div><span class="badge">${tierName}</span></div>
-    <h3>What to look for</h3><p>${T.look}</p><h3>Why it works</h3><p>${T.why}</p>${demo}</div>`;
+    <div class="lesson col" style="gap:14px"><div><span class="badge">${tierName}</span>${S.learned[t] ? ' <span class="badge done">Practiced</span>' : ''}</div>
+    <p class="big">${T.short}</p>
+    ${demo}
+    <h3>What to look for</h3><p>${T.look}</p><h3>Why it works</h3><p>${T.why}</p></div>`;
 }
+
+const ex_n = () => (DATA.examples[U.lesson] || []).length || 1;
 
 // ---------- sheets ----------
 function sheetView() {
@@ -473,9 +555,20 @@ $app.addEventListener('click', e => {
     case 'continue': openGame(); break;
     case 'new': startPuzzle(+el.dataset.l); break;
     case 'learn': U.view = 'learn'; render(); break;
-    case 'lesson': U.lesson = el.dataset.t; U.demo = null; U.sheet = 'lesson'; S.learned[U.lesson] = true; save(); render(); break;
-    case 'demo': U.demo.stage++; render(); break;
-    case 'demore': U.demo.k++; U.demo.stage = 0; render(); break;
+    case 'lesson': U.lesson = el.dataset.t; U.demo = null; U.sheet = 'lesson'; render(); break;
+    case 'lnext': U.demo.frame++; render(); break;
+    case 'lback': U.demo.frame = Math.max(0, U.demo.frame - 1); render(); break;
+    case 'lanother': U.demo.k++; U.demo.frame = 0; render(); break;
+    case 'ltry': Object.assign(U.demo, {mode: 'try', miss: 0, wrong: null, done: false}); if (U.demo.tk % ex_n() === U.demo.k % ex_n() && ex_n() > 1) U.demo.tk++; render(); break;
+    case 'ltrymore': U.demo.tk++; if (U.demo.tk % ex_n() === U.demo.k % ex_n() && ex_n() > 1) U.demo.tk++; Object.assign(U.demo, {miss: 0, wrong: null, done: false}); render(); break;
+    case 'lwhy': Object.assign(U.demo, {mode: 'watch', k: U.demo.tk, frame: 0}); render(); break;
+    case 'pcell': {
+      const D = U.demo, x = exampleState(DATA.examples[U.lesson][D.tk % ex_n()]), i = +el.dataset.i;
+      if (x.g[i]) break;
+      if (practiceOK(x, i)) { D.done = true; D.hit = i; D.wrong = null; S.learned[U.lesson] = true; save(); }
+      else { D.miss++; D.wrong = i; }
+      render(); break;
+    }
     case 'veil': case 'close': U.sheet = U.sheet === 'lesson' && U.view === 'game' && G() && G().won ? 'win' : null; U.confirm = false; render(); break;
     case 'settings': U.sheet = 'settings'; render(); break;
     case 'gamemenu': U.sheet = 'gamemenu'; U.confirm = false; render(); break;
@@ -497,6 +590,8 @@ $app.addEventListener('click', e => {
     case 'hint': startHint(); break;
     case 'hintx': U.hint = null; render(); break;
     case 'hintdo': hintDo(); break;
+    case 'hintwalk': hintWalk(); break;
+    case 'hintback': if (U.hint && U.hint.frame) { U.hint.frame--; render(); } break;
   }
 });
 document.addEventListener('keydown', e => {
