@@ -9,7 +9,7 @@ CACHE_PREFIX = 'sd'
 
 data = open('src/puzzles.json', encoding='utf-8').read()
 head = open('src/head.html', encoding='utf-8').read().replace('__NAME__', NAME)
-solver = open('src/solver.js', encoding='utf-8').read()
+solver = open('src/solver.js', encoding='utf-8').read() + '\n</script>\n<script>\n' + open('src/coach.js', encoding='utf-8').read()
 js = open('src/app.js', encoding='utf-8').read().replace('/*@DATA@*/null', data).replace('__NAME__', NAME)
 out0 = head + '\n<script>\n' + solver + '\n</script>\n<script>\n' + js + '\n</script>\n'
 icons = b''.join(open('docs/' + f, 'rb').read() for f in ('icon-192.png', 'icon-512.png', 'apple-touch-icon.png') if os.path.exists('docs/' + f))

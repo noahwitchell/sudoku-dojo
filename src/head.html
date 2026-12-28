@@ -70,6 +70,14 @@ h1,h2,h3{margin:0;font-weight:400;text-wrap:balance}
 .game{flex:1;min-height:0;display:flex;flex-direction:column;gap:10px;padding-top:10px}
 /* board, message, tools and pad stay together; spare height goes above (more) and below them */
 .game::before{content:'';flex:2 1 0}.game::after{content:'';flex:1 1 0}
+/* with a hint open the board is pinned to the top, so it doesn't jump as clues change length */
+.game.hinting::before{flex:0 0 0;margin-top:-10px}
+.game.hinting .tools{display:none}
+.game.hinting .msgs{justify-content:flex-start}
+.game.hinting .hintcard{max-height:100%;min-height:0}
+.game.hinting .hintcard p{overflow-y:auto;min-height:0}
+.game.hinting .hintcard .top,.game.hinting .hintcard .row{flex:none}
+@media (max-height:700px){.game.hinting .board{--sz:min(100%, calc(100dvh - 345px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px)))!important}}
 .boardwrap{flex:none;display:flex;justify-content:center}
 .board{--sz:min(100%, calc(100dvh - 330px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px)));width:var(--sz);aspect-ratio:1;display:grid;grid-template-columns:repeat(9,1fr);grid-template-rows:repeat(9,1fr);
   border:2.5px solid var(--ink);border-radius:8px;overflow:hidden;background:var(--card);container-type:inline-size}
@@ -96,6 +104,14 @@ h1,h2,h3{margin:0;font-weight:400;text-wrap:balance}
 .c.hb::before{content:"";position:absolute;inset:22%;background:linear-gradient(45deg,transparent calc(50% - 1.2px),var(--accent) calc(50% - 1.2px),var(--accent) calc(50% + 1.2px),transparent calc(50% + 1.2px)),linear-gradient(-45deg,transparent calc(50% - 1.2px),var(--accent) calc(50% - 1.2px),var(--accent) calc(50% + 1.2px),transparent calc(50% + 1.2px));opacity:.75}
 .c.hs{box-shadow:inset 0 0 0 2.5px var(--blue)}
 .c .ans.sp{color:var(--blue);opacity:1}
+.c.hm{background:var(--gold-mid);box-shadow:none} .c.hm .ans.sp{color:var(--ink);font-size:.72em}
+.c.hsel{box-shadow:inset 0 0 0 3px var(--gold)}
+.tip{display:block;margin-top:7px;padding-left:9px;border-left:3px solid var(--gold);color:var(--soft);font-size:13px;line-height:1.35}
+.routine{margin:0;padding:0;list-style:none;counter-reset:r;display:flex;flex-direction:column;gap:14px}
+.routine li{counter-increment:r;display:grid;grid-template-columns:30px 1fr;column-gap:12px}
+.routine li::before{content:counter(r);grid-row:1/3;width:28px;height:28px;border-radius:50%;border:1.5px solid var(--ink);display:grid;place-items:center;font:16px/1 var(--serif)}
+.routine b{font:19px/1.3 var(--serif)}
+.routine span{font-size:15px;line-height:1.42}
 .c.ok{animation:okpop .45s ease-out}
 @keyframes okpop{40%{transform:scale(1.18)}}
 .c .n{position:absolute;inset:6%;display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(3,1fr);font:600 2.75cqw/1 var(--sans);color:var(--soft)}
@@ -117,6 +133,7 @@ h1,h2,h3{margin:0;font-weight:400;text-wrap:balance}
 .hintcard .steps i{width:18px;height:5px;border-radius:3px;background:var(--line)}
 .hintcard .steps i.on{background:var(--gold)}
 .count{font:700 12px/1 var(--sans);color:var(--soft);font-variant-numeric:tabular-nums;white-space:nowrap}
+.hintcard .row{margin-top:auto}
 .hintcard p{margin:0;font-size:14.5px;line-height:1.38}
 .hintcard p b{font-family:var(--serif);font-weight:400;font-size:18px}
 .hintcard .row{display:flex;gap:8px;flex-wrap:wrap}
